@@ -11,6 +11,7 @@
 ## 📖 目录
 
 - [功能特性](#功能特性)
+- [开发状态](#开发状态)
 - [系统架构](#系统架构)
 - [快速开始](#快速开始)
 - [详细安装](#详细安装)
@@ -28,22 +29,71 @@
 
 ### ✅ 完整的机器人控制
 - **运动控制**: 头部姿态、天线位置、身体偏航
-- **传感器数据**: 关节状态、IMU 数据、头部位姿
+- **传感器数据**: 关节状态、头部位姿
 - **行为控制**: wake_up, goto_sleep, 重力补偿
 - **电机管理**: 启用/禁用电机、录制/回放动作
 
 ### 📹 媒体流集成
-- **摄像头视频流**:
-  - 原始图像 (sensor_msgs/Image, RGB8, ~30Hz)
-  - 压缩图像 (sensor_msgs/CompressedImage, JPEG, ~30Hz)
-  - 相机标定 (sensor_msgs/CameraInfo, K矩阵 + 畸变参数)
-- **音频**: 保持在 SDK 层面，通过 `reachy.media.play_sound()` 直接调用
+- **摄像头**: 直接读取 `/dev/video*` (🔧 未验证)
+- **音频**: 直接读写 ALSA 设备 (🚧 待开发)
 
 ### 🛠️ 开发工具
 - **键盘遥控**: 实时控制机器人（头部、天线、身体）
 - **摄像头查看器**: 查看实时视频流
 - **快速启动脚本**: 自动化检查和配置
 - **完整文档**: 启动指南、API 文档、示例代码
+
+---
+
+## 📊 开发状态
+
+### 功能完成度
+
+| 模块 | 功能 | 状态 | 说明 |
+|-----|------|------|------|
+| **电机控制** | 关节状态发布 | 🔧 未验证 | 50Hz, SDK 转发 |
+| | 头部/天线/身体控制 | 🔧 未验证 | Topics + Services |
+| | 平滑运动 (goto) | 🔧 未验证 | 4种插值方法 |
+| | 重力补偿 | 🔧 未验证 | |
+| **摄像头** | USB 直连 | 🔧 未验证 | /dev/video* |
+| | 相机标定 | 🔧 未验证 | 需测试 |
+| | 摄像头参数控制 | 🚧 待开发 | 曝光/白平衡 |
+| **音频** | ALSA 直读写 | 🚧 待开发 | hw:1,0 / hw:3,0 |
+
+### 数据路径
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│                      Reachy Mini 硬件                               │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐           │
+│  │  电机    │  │ 摄像头    │  │ 麦克风/  │           │
+│  │  传感器  │  │/dev/video*│  │ 扬声器   │           │
+│  └────┬─────┘  └────┬─────┘  └────┬─────┘           │
+└───────┼─────────────┼─────────────┼──────────────────┘
+        │             │             │
+    ┌───▼─────────────▼─────────────▼───┐
+    │               数据路径分叉         │
+    ├─────────────────────┬───────────────┤
+    │   SDK 转发 (Zenoh)   │ 直接外设读取  │
+    │                     │               │
+    │ • 电机控制 🔧        │ • 摄像头     │
+    │                     │   (🔧 未验证) │
+    │                     │ • 麦克风     │
+    │                     │   (🚧 待开发) │
+    │                     │ • 扬声器     │
+    │                     │   (🚧 待开发) │
+    └──────────┬──────────┴───────────────┘
+               │
+               ▼
+    ┌──────────────────────────────────────────────┐
+    │            ROS2 Topics                       │
+    │  ~/joint_states, ~/head_pose                 │
+    │  ~/camera/image_raw/compressed               │
+    │  ~/cmd_head_pose, ~/cmd_*, Services          │
+    └──────────────────────────────────────────────┘
+```
+
+**详细架构文档**: 参见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
 ---
 
@@ -127,16 +177,18 @@
 #### 步骤 1: 安装依赖
 
 ```bash
-# 1.1 克隆并安装 Reachy Mini SDK（ROS2 环境必须安装！）
-# 克隆 SDK
-git clone https://github.com/pollen-robotics/reachy_mini.git
-cd reachy_mini
+# 1.1 安装 Reachy Mini SDK（ROS2 环境必须安装！）
 
 # 先 source ROS2 环境！
 source /opt/ros/${ROS_DISTRO}/setup.bash
 
-# 在 ROS2 环境中安装 SDK
-pip install -e .
+# 方法 1: 从 PyPI 安装（最简单，推荐）
+pip install reachy-mini
+
+# 方法 2: 从源码安装
+# git clone https://github.com/pollen-robotics/reachy_mini.git
+# cd reachy_mini
+# pip install .
 
 # 验证 SDK 安装
 python3 -c "import reachy_mini; print('✓ SDK installed in ROS2 environment')"
@@ -150,11 +202,8 @@ sudo apt install \
     python3-opencv
 
 # 1.3 克隆并编译 ROS2 包
-# 返回上层目录
-cd ..
-
-# 克隆本项目（或使用你已有的）
-# git clone https://github.com/your/reachy_mini_ros2.git
+# 克隆本项目
+git clone https://github.com/your/reachy_mini_ros2.git
 cd reachy_mini_ros2
 
 # 编译 ROS2 包
@@ -262,29 +311,40 @@ source ~/.bashrc
 - **ROS2 环境**：使用 `pip`（必须先 source ROS2）
 
 ```bash
-# === 步骤 2.1: 克隆 Reachy Mini SDK ===
-git clone https://github.com/pollen-robotics/reachy_mini.git
-cd reachy_mini
+# === 机器人端安装（运行 daemon，使用 uv）===
 
-# === 步骤 2.2: 机器人端安装（使用 uv，推荐）===
-# 如果还没安装 uv
+# 1. 安装 uv
 curl -LsSf https://astral.sh/uv/install.sh | sh
 source $HOME/.cargo/env
 
-# 使用 uv 安装 SDK
-uv pip install -e .
+# 2. 克隆 SDK（用于开发或运行 daemon）
+git clone https://github.com/pollen-robotics/reachy_mini.git
+cd reachy_mini
 
-# 验证（非 ROS 环境）
+# 3. 使用 uv 安装
+uv pip install .
+
+# 4. 验证（非 ROS 环境）
 python3 -c "import reachy_mini; print('✓ SDK installed for daemon')"
 
-# === 步骤 2.3: ROS2 环境安装（必须！）===
-# 先 source ROS2 环境
+# 5. 运行 daemon
+uv run reachy-mini-daemon
+
+
+# === ROS2 环境安装（运行 bridge，必须！）===
+
+# 1. 先 source ROS2 环境
 source /opt/ros/${ROS_DISTRO}/setup.bash
 
-# 然后用 pip 安装（不要用 uv）
-pip install -e .
+# 2. 直接从 PyPI 安装（推荐，最简单）
+pip install reachy-mini
 
-# 验证（ROS2 环境）
+# 或从源码安装（如果需要最新代码）
+# git clone https://github.com/pollen-robotics/reachy_mini.git
+# cd reachy_mini
+# pip install .
+
+# 3. 验证（ROS2 环境）
 python3 << EOF
 import reachy_mini
 print(f"✓ Reachy Mini SDK version: {reachy_mini.__version__}")
@@ -295,6 +355,8 @@ EOF
 **为什么需要两次安装？**
 - **机器人端**：运行 daemon，使用 `uv` 管理独立环境
 - **ROS2 环境**：bridge 需要导入 SDK，必须在 ROS2 Python 环境中
+
+**注意**: 不要使用 `pip install -e .`（编辑模式），因为项目使用 `pyproject.toml`，应该用 `pip install .` 或直接 `pip install reachy-mini`
 
 #### 3. ROS2 包依赖
 
@@ -450,21 +512,21 @@ ros2 run reachy_mini_ros2 reachy_mini_teleop.py
 |------|--------|------|------|
 | `connection_mode` | `auto` | 连接模式 | `localhost_only`, `network`, `auto` |
 | `use_sim` | `false` | 是否使用仿真 | `true`, `false` |
-| `enable_camera` | `true` | 启用摄像头流 | `true`, `false` |
+| `enable_camera` | `true` | 摄像头模式 (true=SDK, false=USB直连) | `true`, `false` |
 | `media_backend` | `default` | 媒体后端 | `no_media`, `default`, `gstreamer` |
 | `publish_rate` | `50.0` | 状态发布频率 | `30.0`, `50.0`, `100.0` |
 
 **示例**:
 
 ```bash
-# 禁用摄像头以节省资源
-ros2 launch reachy_mini_ros2 reachy_mini.launch.py enable_camera:=false
+# SDK 模式 (默认)
+ros2 launch reachy_mini_ros2 reachy_mini.launch.py
 
-# 使用网络连接
+# 网络连接
 ros2 launch reachy_mini_ros2 reachy_mini.launch.py connection_mode:=network
 
-# 高频率发布（100Hz）
-ros2 launch reachy_mini_ros2 reachy_mini.launch.py publish_rate:=100.0
+# 仿真模式
+ros2 launch reachy_mini_ros2 reachy_mini.launch.py use_sim:=true
 ```
 
 ---
@@ -477,11 +539,9 @@ ros2 launch reachy_mini_ros2 reachy_mini.launch.py publish_rate:=100.0
 |-------|------|------|------|
 | `~/joint_states` | `sensor_msgs/JointState` | 50Hz | 关节位置（9 个关节） |
 | `~/head_pose` | `geometry_msgs/PoseStamped` | 50Hz | 头部 6D 姿态 |
-| `~/imu` | `sensor_msgs/Imu` | 50Hz | IMU 数据（加速度、陀螺仪、四元数） |
 | `~/status` | `std_msgs/String` | 按需 | 机器人状态信息 |
-| `~/camera/image_raw` | `sensor_msgs/Image` | ~30Hz | 原始 RGB 图像 |
-| `~/camera/image_raw/compressed` | `sensor_msgs/CompressedImage` | ~30Hz | JPEG 压缩图像 |
-| `~/camera/camera_info` | `sensor_msgs/CameraInfo` | ~30Hz | 相机标定信息 |
+| `~/camera/image_raw/compressed` | `sensor_msgs/CompressedImage` | ~1-30Hz | JPEG 压缩图像 |
+| `~/camera/camera_info` | `sensor_msgs/CameraInfo` | 1Hz | 相机标定信息 |
 
 ### 订阅的 Topics
 
@@ -516,9 +576,6 @@ ros2 topic echo /reachy_mini_bridge/joint_states
 
 # 查看头部姿态
 ros2 topic echo /reachy_mini_bridge/head_pose
-
-# 查看 IMU 数据
-ros2 topic echo /reachy_mini_bridge/imu
 
 # 检查发布频率
 ros2 topic hz /reachy_mini_bridge/joint_states
@@ -775,110 +832,78 @@ reachy_mini_bridge:
 
 ## 🎥 视频和音频
 
-### 摄像头视频流
+### 摄像头
 
-摄像头自动发布 3 个 topics：
+| 模式 | 参数 | 说明 |
+|-----|------|------|
+| 直接 USB | `enable_camera:=false` | 读取 /dev/video* |
 
-#### 1. 原始图像 (`~/camera/image_raw`)
-
-- **类型**: `sensor_msgs/Image`
-- **格式**: RGB8
-- **频率**: ~30 FPS
-- **用途**: 图像处理、计算机视觉算法
+#### 查找设备
 
 ```bash
-# 查看原始图像
-ros2 run image_view image_view --ros-args \
-    --remap image:=/reachy_mini_bridge/camera/image_raw
+# 查看视频设备
+v4l2-ctl --list-devices
+
+# 查看支持的格式
+v4l2-ctl --device=/dev/video3 --list-formats-ext
 ```
-
-#### 2. 压缩图像 (`~/camera/image_raw/compressed`)
-
-- **类型**: `sensor_msgs/CompressedImage`
-- **格式**: JPEG (质量 80%)
-- **频率**: ~30 FPS
-- **用途**: 网络传输、远程查看（节省 70-90% 带宽）
 
 ```bash
-# 远程查看时使用压缩图像
-ros2 run image_view image_view --ros-args \
-    --remap image:=/reachy_mini_bridge/camera/image_raw/compressed
+# 使用内置查看器
+ros2 run reachy_mini_ros2 camera_viewer.py
+
+# 使用 rqt_image_view
+ros2 run rqt_image_view rqt_image_view
+
+# 检查发布频率
+ros2 topic hz /reachy_mini_bridge/camera/image_raw/compressed
 ```
 
-#### 3. 相机标定 (`~/camera/camera_info`)
+#### 硬件设备
 
-- **类型**: `sensor_msgs/CameraInfo`
-- **内容**: 内参矩阵 K、畸变参数 D、投影矩阵 P
-- **用途**: 3D 重建、目标定位、AR 应用
+| 设备 | 格式 |
+|-----|------|
+| `/dev/video3` | MJPEG: 3840x2592@30fps, 1920x1080@60fps |
+| `/dev/video4` | 备用接口 |
 
 ```bash
-# 查看相机标定信息
-ros2 topic echo /reachy_mini_bridge/camera/camera_info
+# 查找设备
+v4l2-ctl --list-devices
+
+# 查看格式
+v4l2-ctl --device=/dev/video3 --list-formats-ext
+
+# 测试摄像头
+ffplay /dev/video3
 ```
 
-### 音频播放和录制
+### 音频
 
-**设计决策**: 音频功能保持在 SDK 层面，不通过 ROS2 topics。
+| 状态 | 说明 |
+|-----|------|
+| 🚧 待开发 | ALSA 直读写，走 ROS2 Topics |
 
-#### 为什么音频不在 ROS2 中？
+#### 查找设备
 
-| 特性 | 视频流 | 音频 |
-|------|--------|------|
-| **数据特性** | 持续采集 | 事件驱动 |
-| **使用模式** | 多订阅者 | 独占资源 |
-| **时效性** | 可接受延迟 | 需即时响应 |
-| **复杂度** | ROS2 标准化 | SDK 更简单 |
+```bash
+# 播放设备
+aplay -l
 
-#### 使用音频（在 ROS2 节点中）
+# 录音设备
+arecord -l
 
-```python
-#!/usr/bin/env python3
-import rclpy
-from rclpy.node import Node
-from reachy_mini import ReachyMini
+# 测试播放
+speaker-test -D hw:3,0
 
-class AudioNode(Node):
-    def __init__(self):
-        super().__init__('audio_node')
-
-        # 创建 Reachy 实例（带音频支持）
-        self.reachy = ReachyMini(media_backend='default')
-
-    def play_success_sound(self):
-        # 直接播放声音 - 简单直接！
-        self.reachy.media.play_sound('wake_up.wav')
-        self.get_logger().info('🔊 Played success sound')
-
-    def record_audio(self):
-        # 录制音频
-        self.reachy.media.audio.start_recording()
-        audio_data = self.reachy.media.audio.get_audio_sample()
-        return audio_data
-
-def main():
-    rclpy.init()
-    node = AudioNode()
-
-    # 播放声音
-    node.play_success_sound()
-
-    rclpy.spin(node)
-    node.destroy_node()
-    rclpy.shutdown()
+# 测试录音
+arecord -D hw:1,0 -f cd -d 5 test.wav
 ```
-
-**参见**: [docs/AUDIO_GUIDE.md](docs/AUDIO_GUIDE.md) 了解更多音频使用方法。
 
 ### 禁用媒体流
 
 ```bash
-# 完全禁用媒体（无摄像头）
-ros2 launch reachy_mini_ros2 reachy_mini.launch.py \
-    media_backend:=no_media
-
-# 仅禁用摄像头（保留音频 SDK 功能）
-ros2 launch reachy_mini_ros2 reachy_mini.launch.py \
-    enable_camera:=false
+# 禁用摄像头
+ros2 launch reachy_mini_ros2 reachy_mini.launch.py media_backend:=no_media
 ```
 
 ---
@@ -909,8 +934,13 @@ python3 -c "import reachy_mini"
 
 # 如果报错，安装（在 ROS2 环境中）
 source /opt/ros/${ROS_DISTRO}/setup.bash
-cd reachy_mini
-pip install -e .
+
+# 方法 1: 从 PyPI 安装（推荐）
+pip install reachy-mini
+
+# 方法 2: 从源码安装
+# cd reachy_mini
+# pip install .
 ```
 
 #### 3. "Failed to connect to Reachy Mini"
@@ -943,37 +973,14 @@ sudo apt install ros-${ROS_DISTRO}-cv-bridge
 python3 -c "from cv_bridge import CvBridge; print('OK')"
 ```
 
-#### 5. 摄像头没有画面
+#### 5. 延迟
 
 ```bash
-# 检查摄像头话题是否发布
-ros2 topic list | grep camera
+# 降低发布频率
+ros2 launch reachy_mini_ros2 reachy_mini.launch.py publish_rate:=30.0
 
-# 检查发布频率
-ros2 topic hz /reachy_mini_bridge/camera/image_raw
-
-# 查看日志
-ros2 node info /reachy_mini_bridge
-
-# 确认 enable_camera 为 true
-ros2 param get /reachy_mini_bridge enable_camera
-```
-
-#### 6. 延迟过高
-
-```bash
-# 1. 使用压缩图像
-# 压缩图像比原始图像节省 70-90% 带宽
-
-# 2. 降低发布频率
-ros2 launch reachy_mini_ros2 reachy_mini.launch.py \
-    publish_rate:=30.0
-
-# 3. 使用 BEST_EFFORT QoS（已默认用于视频）
-
-# 4. 检查网络
+# 检查网络
 ping <机器人IP>
-iperf3 -c <机器人IP>  # 测试带宽
 ```
 
 ### 调试工具
@@ -992,7 +999,7 @@ ros2 topic list
 ros2 topic info /reachy_mini_bridge/joint_states
 
 # 查看话题类型
-ros2 topic type /reachy_mini_bridge/camera/image_raw
+ros2 topic type /reachy_mini_bridge/camera/image_raw/compressed
 
 # 实时查看话题数据
 ros2 topic echo /reachy_mini_bridge/joint_states --no-arr
@@ -1021,110 +1028,34 @@ ros2 run rqt_console rqt_console
 
 ---
 
-## 🛠️ 开发与扩展
+## 🛠️ 开发
 
-### 添加自定义节点
+### 自定义节点示例
 
 ```python
-#!/usr/bin/env python3
-"""自定义 Reachy Mini 控制节点"""
-
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import JointState
-from std_srvs.srv import Trigger
 
-class MyReachyNode(Node):
+class MyNode(Node):
     def __init__(self):
-        super().__init__('my_reachy_node')
+        super().__init__('my_node')
+        self.sub = self.create_subscription(
+            JointState, '~/joint_states', self.callback, 10)
 
-        # 订阅关节状态
-        self.joint_sub = self.create_subscription(
-            JointState,
-            '/reachy_mini_bridge/joint_states',
-            self.joint_callback,
-            10
-        )
-
-        # 创建自己的服务
-        self.custom_srv = self.create_service(
-            Trigger,
-            '~/my_custom_action',
-            self.custom_action_callback
-        )
-
-    def joint_callback(self, msg):
-        # 处理关节数据
+    def callback(self, msg):
         self.get_logger().info(f'Joints: {msg.position}')
 
-    def custom_action_callback(self, request, response):
-        # 自定义行为
-        self.get_logger().info('Executing custom action')
-        response.success = True
-        response.message = 'Custom action completed'
-        return response
-
-def main():
-    rclpy.init()
-    node = MyReachyNode()
-    rclpy.spin(node)
-    node.destroy_node()
-    rclpy.shutdown()
-
-if __name__ == '__main__':
-    main()
-```
-
-### 添加自定义消息
-
-```bash
-# 1. 创建消息包
-ros2 pkg create --build-type ament_cmake reachy_mini_msgs
-
-# 2. 定义消息
-# reachy_mini_msgs/msg/CustomCommand.msg
-float64[] target_positions
-float64 duration
-uint8 interpolation_method
-
-# 3. 更新 CMakeLists.txt 和 package.xml
-
-# 4. 编译
-colcon build --packages-select reachy_mini_msgs
-
-# 5. 在节点中使用
-from reachy_mini_msgs.msg import CustomCommand
-```
-
-### 性能优化
-
-```python
-# 使用 MultiThreadedExecutor 提高并发性能
-from rclpy.executors import MultiThreadedExecutor
-
-def main():
-    rclpy.init()
-
-    node1 = VisionNode()
-    node2 = ControlNode()
-
-    executor = MultiThreadedExecutor()
-    executor.add_node(node1)
-    executor.add_node(node2)
-
-    try:
-        executor.spin()
-    finally:
-        executor.shutdown()
-        node1.destroy_node()
-        node2.destroy_node()
-        rclpy.shutdown()
+rclpy.init()
+node = MyNode()
+rclpy.spin(node)
 ```
 
 ---
 
 ## 📚 文档资源
 
+- **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** - **完整架构文档** (推荐) - 硬件映射、数据流向、Topic 完整列表
 - **[docs/STARTUP_GUIDE.md](docs/STARTUP_GUIDE.md)** - 详细启动指南和故障排除
 - **[docs/AUDIO_GUIDE.md](docs/AUDIO_GUIDE.md)** - 音频使用完整指南
 - **[docs/MEDIA_STREAMING.md](docs/MEDIA_STREAMING.md)** - 视频流技术文档

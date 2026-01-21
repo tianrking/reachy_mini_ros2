@@ -1,9 +1,11 @@
 """Launch file for Reachy Mini ROS2 bridge."""
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch.actions import DeclareLaunchArgument, ExecuteProcess
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from launch.conditions import UnlessCondition
+import os
 
 
 def generate_launch_description():
@@ -66,14 +68,32 @@ def generate_launch_description():
 
     enable_camera_arg = DeclareLaunchArgument(
         'enable_camera',
-        default_value='true',
-        description='Enable camera streaming'
+        default_value='true',  # Enabled by default (uses direct USB access)
+        description='Enable camera streaming (direct USB for best performance)'
     )
 
     enable_audio_arg = DeclareLaunchArgument(
         'enable_audio',
         default_value='false',
         description='Enable audio streaming'
+)
+
+    # USB camera publisher (direct from /dev/video, bypasses SDK for better performance)
+    # Only use when SDK camera is disabled
+    usb_camera_node = Node(
+        package='reachy_mini_ros2',
+        executable='usb_camera_pub.py',
+        name='reachy_mini_usb_camera',
+        output='screen',
+        condition=UnlessCondition(LaunchConfiguration('enable_camera'))
+    )
+
+    # TF broadcaster for rviz2 compatibility (static transform)
+    tf_broadcaster = Node(
+        package='reachy_mini_ros2',
+        executable='reachy_mini_tf.py',
+        name='reachy_mini_tf_broadcaster',
+        output='screen',
     )
 
     # Create the node
@@ -109,5 +129,7 @@ def generate_launch_description():
         publish_rate_arg,
         enable_camera_arg,
         enable_audio_arg,
+        usb_camera_node,
+        tf_broadcaster,
         reachy_mini_node,
     ])

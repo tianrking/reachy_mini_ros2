@@ -169,7 +169,7 @@ class ReachyMiniTeleop(Node):
             return None
 
         future = client.call_async(request)
-        rclpy.spin_until_future_complete(self, future, timeout_sec=5.0)
+        rclpy.spin_until_future_complete(self, future, timeout_sec=10.0)
 
         if future.result() is not None:
             return future.result()

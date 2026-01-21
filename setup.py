@@ -22,9 +22,4 @@ setup(
     description='ROS2 wrapper for Reachy Mini SDK',
     license='Apache-2.0',
     tests_require=['pytest'],
-    entry_points={
-        'console_scripts': [
-            'reachy_mini_node = reachy_mini_ros2.reachy_mini_bridge:main',
-        ],
-    },
 )

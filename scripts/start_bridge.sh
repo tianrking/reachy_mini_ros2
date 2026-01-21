@@ -32,17 +32,24 @@ echo -e "${GREEN}✓ ROS2 环境: $ROS_DISTRO${NC}"
 if ! python3 -c "import reachy_mini" 2>/dev/null; then
     echo -e "${RED}错误: Reachy Mini SDK 未安装${NC}"
     echo -e "${YELLOW}请先安装 SDK:${NC}"
-    echo -e "  cd $PROJECT_ROOT/../reachy_mini"
-    echo -e "  pip install -e ."
+    echo -e "  ${YELLOW}方法 1: 从 PyPI 安装（推荐）${NC}"
+    echo -e "  pip install reachy-mini"
+    echo -e ""
+    echo -e "  ${YELLOW}方法 2: 从源码安装${NC}"
+    echo -e "  cd reachy_mini"
+    echo -e "  pip install ."
     exit 1
 fi
 
 echo -e "${GREEN}✓ Reachy Mini SDK 已安装${NC}"
 
+# 工作空间根目录总是父目录（colcon 工作空间结构）
+WORKSPACE_ROOT="$PROJECT_ROOT/.."
+
 # 检查是否已编译
-if [ ! -d "$PROJECT_ROOT/install" ]; then
+if [ ! -d "$WORKSPACE_ROOT/install" ]; then
     echo -e "${YELLOW}⚠ ROS2 包未编译，正在编译...${NC}"
-    cd "$PROJECT_ROOT/.."
+    cd "$WORKSPACE_ROOT"
     colcon build --packages-select reachy_mini_ros2
     if [ $? -ne 0 ]; then
         echo -e "${RED}编译失败！${NC}"
@@ -54,8 +61,12 @@ else
 fi
 
 # Source 环境
-source "$PROJECT_ROOT/install/setup.bash"
+source "$WORKSPACE_ROOT/install/setup.bash"
 echo -e "${GREEN}✓ 已 source ROS2 工作空间${NC}"
+echo -e "${GREEN}  路径: $WORKSPACE_ROOT/install${NC}"
+echo ""
+echo -e "${YELLOW}提示: 在新终端中使用以下命令:${NC}"
+echo -e "  source $WORKSPACE_ROOT/install/setup.bash"
 echo ""
 
 # 选择启动模式

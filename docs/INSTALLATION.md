@@ -29,12 +29,12 @@ Reachy Mini 项目采用了**两层架构**：
 curl -LsSf https://astral.sh/uv/install.sh | sh
 source $HOME/.cargo/env
 
-# 2. 克隆 SDK
+# 2. 克隆 SDK（用于开发或本地运行）
 git clone https://github.com/pollen-robotics/reachy_mini.git
 cd reachy_mini
 
-# 3. 使用 uv 安装
-uv pip install -e .
+# 3. 使用 uv 安装（不要用 -e）
+uv pip install .
 
 # 4. 运行 daemon
 uv run reachy-mini-daemon
@@ -45,6 +45,8 @@ uv run reachy-mini-daemon
 - ✅ 官方推荐的方式
 - ✅ 依赖管理更清晰
 
+**注意**: 不要使用 `uv pip install -e .`，因为项目使用 `pyproject.toml`，不支持编辑模式
+
 ### 方案 2: ROS2 环境安装（使用 pip）
 
 **适用场景**: 运行 ROS2 bridge 的机器（必须！）
@@ -53,14 +55,15 @@ uv run reachy-mini-daemon
 # 1. 先 source ROS2 环境（关键！）
 source /opt/ros/${ROS_DISTRO}/setup.bash
 
-# 2. 克隆 SDK（如果还没有）
-git clone https://github.com/pollen-robotics/reachy_mini.git
-cd reachy_mini
+# 2. 从 PyPI 安装（推荐，最简单）
+pip install reachy-mini
 
-# 3. 使用 pip 安装到 ROS2 Python 环境
-pip install -e .
+# 或从源码安装（如果需要最新代码）
+# git clone https://github.com/pollen-robotics/reachy_mini.git
+# cd reachy_mini
+# pip install .
 
-# 4. 验证
+# 3. 验证
 python3 -c "import reachy_mini; print('SDK in ROS2 environment: OK')"
 ```
 
@@ -68,6 +71,11 @@ python3 -c "import reachy_mini; print('SDK in ROS2 environment: OK')"
 - ROS2 使用系统 Python 环境
 - `reachy_mini_ros2` 需要导入 `reachy_mini` SDK
 - uv 创建的是隔离环境，ROS2 访问不到
+
+**为什么不用 `-e` 编辑模式？**
+- 项目使用 `pyproject.toml` + `hatchling` 构建系统
+- 不支持 PEP 660 的 `build_editable` hook
+- 应该用 `pip install .` 或 `pip install reachy-mini`
 
 ## 📋 完整安装检查清单
 
@@ -109,10 +117,25 @@ pip install -e .
 
 **原因**: uv 创建的是隔离环境，ROS2 访问不到
 
-**解决**: 在 ROS2 环境中用 pip 重新安装
+**解决**: 在 ROS2 环境中用 pip 安装
 ```bash
 source /opt/ros/${ROS_DISTRO}/setup.bash
+pip install reachy-mini
+```
+
+### 错误 3: pip install -e . 报错 "missing 'build_editable' hook"
+
+**原因**: 项目使用 `pyproject.toml`，不支持编辑模式安装
+
+**解决**: 不要用 `-e`，直接安装
+```bash
+# 错误
 pip install -e .
+
+# 正确
+pip install .
+# 或
+pip install reachy-mini
 ```
 
 ### 错误 3: daemon 找不到 reachy_mini 模块

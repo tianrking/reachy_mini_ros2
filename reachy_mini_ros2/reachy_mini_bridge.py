@@ -15,7 +15,7 @@ from rclpy.qos import QoSProfile, QoSReliabilityPolicy, QoSDurabilityPolicy
 
 from std_msgs.msg import Float64MultiArray, Bool, String
 from geometry_msgs.msg import PoseStamped, Twist
-from sensor_msgs.msg import JointState, Imu
+from sensor_msgs.msg import JointState
 from std_srvs.srv import Trigger, SetBool
 
 # Import Reachy Mini SDK
@@ -37,7 +37,6 @@ class ReachyMiniROS2Bridge(Node):
     Published Topics:
         ~/joint_states (sensor_msgs/JointState): Current joint positions
         ~/head_pose (geometry_msgs/PoseStamped): Current head pose
-        ~/imu (sensor_msgs/Imu): IMU data (if available)
         ~/status (std_msgs/String): Robot status information
         ~/camera/image_raw (sensor_msgs/Image): Raw camera image (if enabled)
         ~/camera/image_raw/compressed (sensor_msgs/CompressedImage): Compressed image (if enabled)
@@ -122,9 +121,6 @@ class ReachyMiniROS2Bridge(Node):
         )
         self.head_pose_pub = self.create_publisher(
             PoseStamped, '~/head_pose', sensor_qos
-        )
-        self.imu_pub = self.create_publisher(
-            Imu, '~/imu', sensor_qos
         )
         self.status_pub = self.create_publisher(
             String, '~/status', QoSProfile(depth=10)
@@ -220,34 +216,6 @@ class ReachyMiniROS2Bridge(Node):
             head_pose_matrix = self.reachy.get_current_head_pose()
             head_pose_msg = self.matrix_to_pose_stamped(head_pose_matrix)
             self.head_pose_pub.publish(head_pose_msg)
-
-            # Publish IMU data if available
-            imu_data = self.reachy.imu
-            if imu_data is not None:
-                imu_msg = Imu()
-                imu_msg.header.stamp = self.get_clock().now().to_msg()
-                imu_msg.header.frame_id = 'imu_link'
-
-                # Linear acceleration
-                accel = imu_data.get('accelerometer', [0.0, 0.0, 0.0])
-                imu_msg.linear_acceleration.x = accel[0]
-                imu_msg.linear_acceleration.y = accel[1]
-                imu_msg.linear_acceleration.z = accel[2]
-
-                # Angular velocity
-                gyro = imu_data.get('gyroscope', [0.0, 0.0, 0.0])
-                imu_msg.angular_velocity.x = gyro[0]
-                imu_msg.angular_velocity.y = gyro[1]
-                imu_msg.angular_velocity.z = gyro[2]
-
-                # Orientation quaternion [w, x, y, z]
-                quat = imu_data.get('quaternion', [1.0, 0.0, 0.0, 0.0])
-                imu_msg.orientation.w = quat[0]
-                imu_msg.orientation.x = quat[1]
-                imu_msg.orientation.y = quat[2]
-                imu_msg.orientation.z = quat[3]
-
-                self.imu_pub.publish(imu_msg)
 
         except Exception as e:
             self.get_logger().error(f'Error publishing state: {e}')

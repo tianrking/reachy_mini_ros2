@@ -21,6 +21,9 @@ ament_python_install_package(${PROJECT_NAME})
 install(PROGRAMS
   scripts/reachy_mini_node.py
   scripts/reachy_mini_teleop.py
+  scripts/reachy_mini_tf.py
+  scripts/camera_viewer.py
+  scripts/usb_camera_pub.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

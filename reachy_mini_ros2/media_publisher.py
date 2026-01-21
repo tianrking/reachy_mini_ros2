@@ -14,11 +14,8 @@ from rclpy.qos import QoSProfile, QoSReliabilityPolicy, QoSDurabilityPolicy
 from sensor_msgs.msg import Image, CompressedImage, CameraInfo
 from std_msgs.msg import Header
 
-try:
-    from cv_bridge import CvBridge
-except ImportError:
-    print("Warning: cv_bridge not available. Install with: sudo apt install ros-${ROS_DISTRO}-cv-bridge")
-    CvBridge = None
+# Note: We use manual image conversion to avoid cv_bridge/NumPy compatibility issues
+# No cv_bridge dependency needed!
 
 
 class MediaStreamPublisher:
@@ -47,14 +44,14 @@ class MediaStreamPublisher:
         self.enable_audio = enable_audio  # Reserved for future use
         self.running = False
 
-        # CV Bridge for image conversion
-        self.cv_bridge = CvBridge() if CvBridge is not None else None
+        # CV Bridge (optional - using manual conversion as fallback)
+        self.use_cv_bridge = False  # Disabled to avoid NumPy compatibility issues
 
-        # QoS profiles
+        # QoS profiles - Use sensor_data profile for compatibility with rviz2
         sensor_qos = QoSProfile(
-            reliability=QoSReliabilityPolicy.BEST_EFFORT,
+            reliability=QoSReliabilityPolicy.RELIABLE,
             durability=QoSDurabilityPolicy.VOLATILE,
-            depth=1  # Keep only latest frame
+            depth=5  # Keep a few frames for reliability
         )
 
         reliable_qos = QoSProfile(
@@ -135,23 +132,11 @@ class MediaStreamPublisher:
 
                 timestamp = self.node.get_clock().now().to_msg()
 
-                # Publish raw image
-                if self.image_pub.get_subscription_count() > 0:
-                    image_msg = self._create_image_message(frame, timestamp)
-                    if image_msg is not None:
-                        self.image_pub.publish(image_msg)
-
-                # Publish compressed image
-                if self.compressed_image_pub.get_subscription_count() > 0:
-                    compressed_msg = self._create_compressed_image_message(frame, timestamp)
-                    if compressed_msg is not None:
-                        self.compressed_image_pub.publish(compressed_msg)
-
-                # Publish camera info
-                if self.camera_info_pub.get_subscription_count() > 0:
-                    camera_info_msg = self._create_camera_info_message(timestamp)
-                    if camera_info_msg is not None:
-                        self.camera_info_pub.publish(camera_info_msg)
+                # Only publish compressed image by default (much faster!)
+                # Raw RGB image takes too much bandwidth and CPU
+                compressed_msg = self._create_compressed_image_message(frame, timestamp)
+                if compressed_msg is not None:
+                    self.compressed_image_pub.publish(compressed_msg)
 
                 # Rate limiting
                 import time
@@ -163,20 +148,41 @@ class MediaStreamPublisher:
                 time.sleep(0.1)
 
     def _create_image_message(self, frame: np.ndarray, timestamp) -> Optional[Image]:
-        """Convert OpenCV frame to ROS Image message."""
-        if self.cv_bridge is None:
-            return None
-
+        """Convert OpenCV frame to ROS Image message (manual conversion to avoid cv_bridge/NumPy issues)."""
         try:
+            import cv2
+
             # Convert BGR to RGB (ROS standard)
             if len(frame.shape) == 3 and frame.shape[2] == 3:
                 frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             else:
                 frame_rgb = frame
 
-            image_msg = self.cv_bridge.cv2_to_imgmsg(frame_rgb, encoding='rgb8')
+            # Create Image message manually (no cv_bridge dependency)
+            image_msg = Image()
             image_msg.header.stamp = timestamp
             image_msg.header.frame_id = 'camera_optical_frame'
+
+            # Set image dimensions
+            if len(frame_rgb.shape) == 2:
+                height, width = frame_rgb.shape
+                channels = 1
+                encoding = 'mono8'
+            else:
+                height, width, channels = frame_rgb.shape
+                encoding = 'rgb8' if channels == 3 else 'bgr8'
+
+            image_msg.height = height
+            image_msg.width = width
+            image_msg.encoding = encoding
+            image_msg.is_bigendian = 0
+            image_msg.step = width * channels
+
+            # Convert frame to bytes
+            if frame_rgb.dtype != np.uint8:
+                frame_rgb = frame_rgb.astype(np.uint8)
+
+            image_msg.data = frame_rgb.tobytes()
 
             return image_msg
         except Exception as e:
@@ -188,8 +194,8 @@ class MediaStreamPublisher:
         import cv2
 
         try:
-            # Compress image as JPEG
-            encode_param = [int(cv2.IMWRITE_JPEG_QUALITY), 80]
+            # Compress image as JPEG (lower quality for higher FPS)
+            encode_param = [int(cv2.IMWRITE_JPEG_QUALITY), 60]  # Reduced from 80 to 60
             _, compressed_data = cv2.imencode('.jpg', frame, encode_param)
 
             compressed_msg = CompressedImage()
