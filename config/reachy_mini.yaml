@@ -1,0 +1,24 @@
+# Reachy Mini ROS2 Bridge Configuration
+
+reachy_mini_bridge:
+  ros__parameters:
+    # Robot connection settings
+    robot_name: "reachy_mini"
+    connection_mode: "auto"  # auto, localhost_only, or network
+    spawn_daemon: false
+    use_sim: false
+    timeout: 5.0
+
+    # Robot behavior settings
+    automatic_body_yaw: true
+
+    # Logging
+    log_level: "INFO"  # DEBUG, INFO, WARNING, ERROR
+
+    # Media settings
+    media_backend: "default"  # no_media, default, gstreamer, webrtc
+    enable_camera: true        # Enable camera streaming to ROS2
+    enable_audio: false        # Enable audio streaming to ROS2
+
+    # Publishing rate (Hz)
+    publish_rate: 50.0
